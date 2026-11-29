@@ -1,11 +1,10 @@
-# VICE GitHub Mirror (with experimental **exSID** support)
-This is the official git mirror of the [VICE subversion repo](https://sourceforge.net/p/vice-emu/code/HEAD/tree/).
-
+# VICE with experimental **exSID** support
 For news, documentation, developer information, [visit the VICE website](https://vice-emu.sourceforge.io/).
 
-#exSID
-(C) 2015-2018, 2021, 2015-2016 Thibaut VARENE
-License: GPLv2 - [http://www.gnu.org/licenses/gpl-2.0.html]
+## exSID hardware and libraries
+* &copy; 2015-2018, 2021, 2015-2016 Thibaut VARENE
+* License: GPLv2 - https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
+* Visit the [project page](http://hacks.slashdirt.org/hw/exsid/)
 
 ## Download VICE
 * [Official Releases](https://vice-emu.sourceforge.io/#download)
