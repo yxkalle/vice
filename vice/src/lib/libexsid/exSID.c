@@ -411,6 +411,34 @@ static int xSopen_device(void **ftdi_out, const struct xSconsts_s * restrict *cs
 	return -1;
 }
 
+static int xSopen_backend(void **ftdi_out, const struct xSconsts_s * restrict *cst_out, char *errstr)
+{
+	int idx, ret;
+	_Bool loaded_any = 0;
+
+	for (idx = 0; ; idx++) {
+		ret = xSfw_dlopen_idx(idx);
+		if (ret == -2)
+			break;
+		if (ret < 0)
+			continue;
+
+		loaded_any = 1;
+		if (xSopen_device(ftdi_out, cst_out, NULL) == 0)
+			return 0;
+
+		xSfw_dlclose();
+	}
+
+	if (errstr) {
+		if (!loaded_any)
+			snprintf(errstr, XS_ERRORBUF, "(%s) ERROR Failed to open dynamic loader", __func__);
+		else
+			snprintf(errstr, XS_ERRORBUF, "(%s) ERROR No device could be opened", __func__);
+	}
+	return -1;
+}
+
 
 /**
  * Allocate an exSID handle.
@@ -463,13 +491,8 @@ int exSID_available(void)
 {
 	void * ftdi = NULL;
 
-	if (xSfw_dlopen())
+	if (xSopen_backend(&ftdi, NULL, NULL) < 0)
 		return -1;
-
-	if (xSopen_device(&ftdi, NULL, NULL) < 0) {
-		xSfw_dlclose();
-		return -1;
-	}
 
 	xSfw_usb_close(ftdi);
 	if (xSfw_free)
@@ -501,15 +524,8 @@ int exSID_init(void * const exsid)
 		return -1;
 	}
 
-	if (xSfw_dlopen()) {
-		xserror(xs, "Failed to open dynamic loader");
+	if (xSopen_backend(&xs->ftdi, &xs->cst, xs->xSerrstr) < 0)
 		return -1;
-	}
-
-	if (xSopen_device(&xs->ftdi, &xs->cst, xs->xSerrstr) < 0) {
-		xSfw_dlclose();
-		return -1;
-	}
 
 	ret = xSfw_usb_setup(xs->ftdi, XS_BDRATE, XSC_USBLAT);
 	if (ret < 0) {

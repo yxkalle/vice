@@ -12,55 +12,59 @@
  * exSID USB FTDI access wrapper
  * @author Thibaut VARENE
  * @date 2016
- * @note Primary target is libftdi (cleaner API), adaptations are made for others.
+ * @note Primary target is LIBFTDI (cleaner API), adaptations are made for others.
  */
-
 
 #include "exSID_defs.h"
 #include <stdio.h>
 
 #ifdef HAVE_DLFCN_H
- #include <dlfcn.h>
- #define TEXT(x) x
+#include <dlfcn.h>
+#define TEXT(x) x
 #elif defined (_WIN32)
- #define WIN32_LEAN_AND_MEAN
- #include <windows.h>
- #include <time.h>	// missing include in libftdi on WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <time.h> // Missing include in LIBFTDI on WIN32
 #else
- #error dl not supported
+#error dl not supported
 #endif
 
 #ifdef HAVE_FTD2XX
- #include <ftd2xx.h>
- #ifndef XSFW_SUPPORT
-  #define XSFW_SUPPORT
- #endif
+#include <ftd2xx.h>
+#ifdef _WIN32
+#define LIBFTD2XX "ftd2xx"
 #else
- #warning libftd2xx support disabled.
+#define LIBFTD2XX "libftd2xx"
+#endif
+#ifndef XSFW_SUPPORT
+#define XSFW_SUPPORT
+#endif
+#else
+#warning LIBFTD2XX support disabled.
 #endif
 
 #ifdef HAVE_FTDI
- #include <ftdi.h>
- #ifndef XSFW_SUPPORT
-  #define XSFW_SUPPORT
- #endif
+#include <ftdi.h>
+#ifndef XSFW_SUPPORT
+#define XSFW_SUPPORT
+#endif
 #else
- #warning libftdi support disabled.
+#warning LIBFTDI support disabled.
 #endif
 
 #ifndef XSFW_SUPPORT
- #error No known method to access FTDI chip
+#error No known method to access FTDI chip
 #endif
 
 #define	XSFW_WRAPDECL
 #include "exSID_ftdiwrap.h"
 
-#define EXSID_INTERFACES "libftdi, libftd2xx"	// XXX TODO Should be set by configure
+#define EXSID_INTERFACES "libftdi, libftd2xx" // XXX TODO Should be set by configure
 
 #ifdef _WIN32
- static HMODULE dlhandle = NULL;
+static HMODULE dlhandle = NULL;
 
- static char *_xSfw_dlerror() {
+ static char *_xSfw_dlerror(void) {
 	DWORD dwError = GetLastError();
 	char* lpMsgBuf = NULL;
 	FormatMessageA(FORMAT_MESSAGE_FROM_SYSTEM|FORMAT_MESSAGE_ALLOCATE_BUFFER,
@@ -73,20 +77,20 @@
 	return lpMsgBuf;
  }
 
- #define _xSfw_dlopen(libName)		LoadLibrary(libName)
- #define _xSfw_dlsym(hModule, lpProcName)	GetProcAddress(hModule, lpProcName)
- #define _xSfw_dlclose(hModule)		FreeLibrary(hModule)
- #define _xSfw_clear_dlerror()		SetLastError(0)
- #define _xSfw_free_errstr(str)		LocalFree(str)
-#else	// ! _WIN32
- static void * dlhandle = NULL;
- #define _xSfw_dlopen(filename)		dlopen(filename, RTLD_NOW|RTLD_LOCAL)
- #define _xSfw_dlsym(handle, symbol)	dlsym(handle, symbol)
- #define _xSfw_dlclose(handle)		dlclose(handle)
- #define _xSfw_dlerror()		dlerror()
- #define _xSfw_clear_dlerror()		dlerror()
- #define _xSfw_free_errstr(str)		/* nothing */
-#endif	// _WIN32
+#define _xSfw_dlopen(libName)		        LoadLibrary(libName)
+#define _xSfw_dlsym(hModule, lpProcName)	GetProcAddress(hModule, lpProcName)
+#define _xSfw_dlclose(hModule)		        FreeLibrary(hModule)
+#define _xSfw_clear_dlerror()		        SetLastError(0)
+#define _xSfw_free_errstr(str)		        LocalFree(str)
+#else // ! _WIN32
+static void * dlhandle = NULL;
+#define _xSfw_dlopen(filename)		        dlopen(filename, RTLD_NOW|RTLD_LOCAL)
+#define _xSfw_dlsym(handle, symbol)	        dlsym(handle, symbol)
+#define _xSfw_dlclose(handle)		        dlclose(handle)
+#define _xSfw_dlerror()		                dlerror()
+#define _xSfw_clear_dlerror()		        dlerror()
+#define _xSfw_free_errstr(str)		        /* nothing */
+#endif // _WIN32
 
 
 /** Flag to signal which of the supported libraries is in use */
@@ -98,14 +102,27 @@ typedef enum {
 
 static libtype_t libtype = XS_LIBNONE;
 
-// private functions
+// Private functions
 static int (* _xSfw_set_baudrate)(void * ftdi, int baudrate);
 static int (* _xSfw_set_line_property)(void * ftdi, int bits, int sbit, int parity);
 static int (* _xSfw_setflowctrl)(void * ftdi, int flowctrl);
 static int (* _xSfw_set_latency_timer)(void * ftdi, unsigned char latency);
 
+#ifdef HAVE_FTDI
+// Callbacks for FTDI
+static int (* _ftdi_usb_open_desc)(void *, int, int, const char *, const char *);
+static int (* _xSfw_write_data_set_chunksize)(void *, unsigned int);
+
+// Wrappers for FTDI
+static int _xSfwftdi_usb_open_desc(void ** ftdi, int vid, int pid, const char * desc, const char * serial)
+{
+	return _ftdi_usb_open_desc(*ftdi, vid, pid, desc, serial);
+}
+#endif
+
+
 #ifdef HAVE_FTD2XX
-// callbacks for FTD2XX
+// Callbacks for FTD2XX
 static int (*_FT_Write)(void *, LPVOID, int, LPDWORD);
 static int (*_FT_Read)(void *, LPVOID, int, LPDWORD);
 static int (*_FT_OpenEx)(const char *, int, void **);
@@ -116,7 +133,7 @@ static int (*_FT_SetFlowControl)(void *, int, int, int);
 static int (*_FT_SetLatencyTimer)(void *, unsigned char);
 static int (*_FT_Close)(void *);
 
-// wrappers for FTD2XX
+// Wrappers for FTD2XX
 static int _xSfwFT_write_data(void * restrict ftdi, const unsigned char * restrict buf, int size)
 {
 	DWORD dummysize;	// DWORD in unsigned int
@@ -129,7 +146,7 @@ static int _xSfwFT_write_data(void * restrict ftdi, const unsigned char * restri
 
 static int _xSfwFT_read_data(void * restrict ftdi, unsigned char * restrict buf, int size)
 {
-	DWORD dummysize;	// DWORD in unsigned int
+	DWORD dummysize;
 	int rval;
 	if (unlikely(rval = _FT_Read(ftdi, (LPVOID)buf, size, &dummysize)))
 		return -rval;
@@ -153,113 +170,136 @@ static char * _xSfwFT_get_error_string(void * ftdi)
 }
 #endif
 
-#ifdef HAVE_FTDI
-// callbacks for ftdi
-static int (* _ftdi_usb_open_desc)(void *, int, int, const char *, const char *);
-static int (* _xSfw_write_data_set_chunksize)(void *, unsigned int);
-
-// wrappers for ftdi
-static int _xSfwftdi_usb_open_desc(void ** ftdi, int vid, int pid, const char * desc, const char * serial)
-{
-	return _ftdi_usb_open_desc(*ftdi, vid, pid, desc, serial);
-}
-#endif
-
-/**
- * Attempt to dlopen a known working library to access FTDI chip.
- * Will try libftd2xx first, then libftdi.
- * @return 0 on success, -1 on error.
- */
-int xSfw_dlopen()
-{
-#define XSFW_DLSYM(a, b)			\
-	*(void **)(&a) = _xSfw_dlsym(dlhandle, b);	\
-	if (a == NULL) {	\
-		dlerrorstr = _xSfw_dlerror();	\
-		goto dlfail;	\
+#define XSFW_DLSYM(a, b) \
+	*(void **)(&a) = _xSfw_dlsym(dlhandle, b); \
+	if (a == NULL) { \
+		dlerrorstr = _xSfw_dlerror(); \
+		goto dlfail; \
 	}
 
+#ifdef HAVE_FTDI
+static int _xSfw_load_ftdi(void)
+{
 	char * dlerrorstr = NULL;
 
-	if (dlhandle) {
-		xsdbg("recursive dlopen()!\n");
-		return 0;
-	}
-
-#ifdef HAVE_FTD2XX
-#ifdef _WIN32
-# define LIBFTD2XX "ftd2xx"
-#else
-# define LIBFTD2XX "libftd2xx"
-#endif
-	// otherwise try libftd2xx - XXX TODO version check
-	if ((dlhandle = _xSfw_dlopen(TEXT(LIBFTD2XX SHLIBEXT)))) {
-		_xSfw_clear_dlerror();	// clear dlerror
-		xSfw_new = NULL;
-		xSfw_free = NULL;
-		XSFW_DLSYM(_FT_Write, "FT_Write");
-		xSfw_write_data = _xSfwFT_write_data;
-		xSfw_write_data_submit = NULL;		// async interface not used with libftd2xx
-		xSfw_transfer_data_done = NULL;
-		XSFW_DLSYM(_FT_Read, "FT_Read");
-		xSfw_read_data = _xSfwFT_read_data;
-		XSFW_DLSYM(_FT_OpenEx, "FT_OpenEx");
-		xSfw_usb_open_desc = _xSfwFT_usb_open_desc;
-		XSFW_DLSYM(_FT_ResetDevice, "FT_ResetDevice");
-		XSFW_DLSYM(_FT_SetBaudRate, "FT_SetBaudRate");
-		XSFW_DLSYM(_FT_SetDataCharacteristics, "FT_SetDataCharacteristics");
-		XSFW_DLSYM(_FT_SetFlowControl, "FT_SetFlowControl");
-		XSFW_DLSYM(_FT_SetLatencyTimer, "FT_SetLatencyTimer");
-		XSFW_DLSYM(_FT_Close, "FT_Close");
-		xSfw_usb_close = _xSfwFT_usb_close;
-		xSfw_get_error_string = _xSfwFT_get_error_string;
-		libtype = XS_LIBFTD2XX;
-		xsdbg("Using libftd2xx\n");
-	}
-	else
-#endif
-#ifdef HAVE_FTDI
-	// try libftdi1 first - XXX TODO version check
-	if ((dlhandle = _xSfw_dlopen(TEXT("libftdi1" SHLIBEXT)))) {
-		_xSfw_clear_dlerror();	// clear dlerror
-		XSFW_DLSYM(xSfw_new, "ftdi_new");
-		XSFW_DLSYM(xSfw_free, "ftdi_free");
-		XSFW_DLSYM(xSfw_write_data, "ftdi_write_data");
-		// optional async transfer symbols for overlapped writes
-		*(void **)(&xSfw_write_data_submit) = _xSfw_dlsym(dlhandle, "ftdi_write_data_submit");
-		*(void **)(&xSfw_transfer_data_done) = _xSfw_dlsym(dlhandle, "ftdi_transfer_data_done");
-		if (!xSfw_write_data_submit || !xSfw_transfer_data_done) {
-			xSfw_write_data_submit = NULL;
-			xSfw_transfer_data_done = NULL;
-		}
-		XSFW_DLSYM(xSfw_read_data, "ftdi_read_data");
-		XSFW_DLSYM(_ftdi_usb_open_desc, "ftdi_usb_open_desc");
-		xSfw_usb_open_desc = _xSfwftdi_usb_open_desc;
-		XSFW_DLSYM(_xSfw_set_baudrate, "ftdi_set_baudrate");
-		XSFW_DLSYM(_xSfw_set_line_property, "ftdi_set_line_property");
-		XSFW_DLSYM(_xSfw_setflowctrl, "ftdi_setflowctrl");
-		XSFW_DLSYM(_xSfw_set_latency_timer, "ftdi_set_latency_timer");
-		XSFW_DLSYM(_xSfw_write_data_set_chunksize, "ftdi_write_data_set_chunksize");
-		XSFW_DLSYM(xSfw_usb_close, "ftdi_usb_close");
-		XSFW_DLSYM(xSfw_get_error_string, "ftdi_get_error_string");
-		libtype = XS_LIBFTDI;
-		xsdbg("Using libftdi\n");
-	}
-	else
-#endif
-	// if none worked, fail.
-	{
-		xsdbg("No method found to access FTDI interface.\n"
-			"Are any of the following libraries installed?\n"
-			"\t" EXSID_INTERFACES);
+	if (!(dlhandle = _xSfw_dlopen(TEXT("libftdi1" SHLIBEXT))))
 		return -1;
+
+	_xSfw_clear_dlerror();
+	XSFW_DLSYM(xSfw_new, "ftdi_new");
+	XSFW_DLSYM(xSfw_free, "ftdi_free");
+	XSFW_DLSYM(xSfw_write_data, "ftdi_write_data");
+	*(void **)(&xSfw_write_data_submit) = _xSfw_dlsym(dlhandle, "ftdi_write_data_submit");
+	*(void **)(&xSfw_transfer_data_done) = _xSfw_dlsym(dlhandle, "ftdi_transfer_data_done");
+	if (!xSfw_write_data_submit || !xSfw_transfer_data_done) {
+		xSfw_write_data_submit = NULL;
+		xSfw_transfer_data_done = NULL;
 	}
+	XSFW_DLSYM(xSfw_read_data, "ftdi_read_data");
+	XSFW_DLSYM(_ftdi_usb_open_desc, "ftdi_usb_open_desc");
+	xSfw_usb_open_desc = _xSfwftdi_usb_open_desc;
+	XSFW_DLSYM(_xSfw_set_baudrate, "ftdi_set_baudrate");
+	XSFW_DLSYM(_xSfw_set_line_property, "ftdi_set_line_property");
+	XSFW_DLSYM(_xSfw_setflowctrl, "ftdi_setflowctrl");
+	XSFW_DLSYM(_xSfw_set_latency_timer, "ftdi_set_latency_timer");
+	XSFW_DLSYM(_xSfw_write_data_set_chunksize, "ftdi_write_data_set_chunksize");
+	XSFW_DLSYM(xSfw_usb_close, "ftdi_usb_close");
+	XSFW_DLSYM(xSfw_get_error_string, "ftdi_get_error_string");
+	libtype = XS_LIBFTDI;
+	xsdbg("Using LIBFTDI\n");
 	return 0;
 
 dlfail:
 	xsdbg("dlsym error: %s", dlerrorstr);
 	_xSfw_free_errstr(dlerrorstr);
 	xSfw_dlclose();
+	return -1;
+}
+#endif
+
+#ifdef HAVE_FTD2XX
+static int _xSfw_load_ftd2xx(void)
+{
+	char * dlerrorstr = NULL;
+
+	if (!(dlhandle = _xSfw_dlopen(TEXT(LIBFTD2XX SHLIBEXT))))
+		return -1;
+
+	_xSfw_clear_dlerror();
+	xSfw_new = NULL;
+	xSfw_free = NULL;
+	XSFW_DLSYM(_FT_Write, "FT_Write");
+	xSfw_write_data = _xSfwFT_write_data;
+	xSfw_write_data_submit = NULL;
+	xSfw_transfer_data_done = NULL;
+	XSFW_DLSYM(_FT_Read, "FT_Read");
+	xSfw_read_data = _xSfwFT_read_data;
+	XSFW_DLSYM(_FT_OpenEx, "FT_OpenEx");
+	xSfw_usb_open_desc = _xSfwFT_usb_open_desc;
+	XSFW_DLSYM(_FT_ResetDevice, "FT_ResetDevice");
+	XSFW_DLSYM(_FT_SetBaudRate, "FT_SetBaudRate");
+	XSFW_DLSYM(_FT_SetDataCharacteristics, "FT_SetDataCharacteristics");
+	XSFW_DLSYM(_FT_SetFlowControl, "FT_SetFlowControl");
+	XSFW_DLSYM(_FT_SetLatencyTimer, "FT_SetLatencyTimer");
+	XSFW_DLSYM(_FT_Close, "FT_Close");
+	xSfw_usb_close = _xSfwFT_usb_close;
+	xSfw_get_error_string = _xSfwFT_get_error_string;
+	libtype = XS_LIBFTD2XX;
+	xsdbg("Using LIBFTD2XX\n");
+	return 0;
+
+dlfail:
+	xsdbg("dlsym error: %s", dlerrorstr);
+	_xSfw_free_errstr(dlerrorstr);
+	xSfw_dlclose();
+	return -1;
+}
+#endif
+
+#undef XSFW_DLSYM
+
+static int (* const _xSfw_loaders[])(void) = {
+#ifdef HAVE_FTDI
+	_xSfw_load_ftdi,
+#endif
+#ifdef HAVE_FTD2XX
+	_xSfw_load_ftd2xx,
+#endif
+};
+
+int xSfw_dlopen_idx(int idx)
+{
+	if (dlhandle) {
+		xsdbg("recursive dlopen()!\n");
+		return 0;
+	}
+
+	if (idx < 0 || idx >= (int)(sizeof(_xSfw_loaders) / sizeof(_xSfw_loaders[0])))
+		return -2;
+
+	return _xSfw_loaders[idx]();
+}
+
+/**
+ * Attempt to dlopen a known working library to access FTDI chip.
+ * Will try LIBFTD2XX first, then libftdi.
+ * @return 0 on success, -1 on error.
+ */
+int xSfw_dlopen(void)
+{
+	int i, ret;
+
+	for (i = 0; ; i++) {
+		ret = xSfw_dlopen_idx(i);
+		if (ret == 0)
+			return 0;
+		if (ret == -2)
+			break;
+	}
+
+	xsdbg("No method found to access FTDI interface.\n"
+		"Are any of the following libraries installed?\n"
+		"\t" EXSID_INTERFACES);
 	return -1;
 }
 
@@ -275,6 +315,38 @@ int xSfw_usb_setup(void * ftdi, int baudrate, int latency)
 {
 	int rval = 0;
 
+#ifdef HAVE_FTDI
+	if (XS_LIBFTDI == libtype) {
+		// ftdi_usb_open_desc() performs device reset
+		rval = _xSfw_set_baudrate(ftdi, baudrate);
+		if (rval < 0) {
+			xsdbg("SBR error");
+			goto setupfail;
+		}
+		rval = _xSfw_set_line_property(ftdi, BITS_8 , STOP_BIT_1, NONE);
+		if (rval < 0) {
+			xsdbg("SLP error");
+			goto setupfail;
+		}
+		rval = _xSfw_setflowctrl(ftdi, SIO_DISABLE_FLOW_CTRL);
+		if (rval < 0) {
+			xsdbg("SFC error");
+			goto setupfail;
+		}
+		rval = _xSfw_set_latency_timer(ftdi, latency);
+		if (rval < 0) {
+			xsdbg("SLT error");
+			goto setupfail;
+		}
+		// Raise write chunksize above buff_size so transfers are not split
+		rval = _xSfw_write_data_set_chunksize(ftdi, XSC_USBCHUNKSZ);
+		if (rval < 0) {
+			xsdbg("SWC error");
+			goto setupfail;
+		}
+	}
+	else
+#endif
 #ifdef HAVE_FTD2XX
 	if (XS_LIBFTD2XX == libtype) {
 		rval = -_FT_ResetDevice(ftdi);
@@ -305,38 +377,6 @@ int xSfw_usb_setup(void * ftdi, int baudrate, int latency)
 	}
 	else
 #endif
-#ifdef HAVE_FTDI
-	if (XS_LIBFTDI == libtype) {
-		// ftdi_usb_open_desc() performs device reset
-		rval = _xSfw_set_baudrate(ftdi, baudrate);
-		if (rval < 0) {
-			xsdbg("SBR error");
-			goto setupfail;
-		}
-		rval = _xSfw_set_line_property(ftdi, BITS_8 , STOP_BIT_1, NONE);
-		if (rval < 0) {
-			xsdbg("SLP error");
-			goto setupfail;
-		}
-		rval = _xSfw_setflowctrl(ftdi, SIO_DISABLE_FLOW_CTRL);
-		if (rval < 0) {
-			xsdbg("SFC error");
-			goto setupfail;
-		}
-		rval = _xSfw_set_latency_timer(ftdi, latency);
-		if (rval < 0) {
-			xsdbg("SLT error");
-			goto setupfail;
-		}
-		// raise write chunksize above buff_size so transfers are not split
-		rval = _xSfw_write_data_set_chunksize(ftdi, XSC_USBCHUNKSZ);
-		if (rval < 0) {
-			xsdbg("SWC error");
-			goto setupfail;
-		}
-	}
-	else
-#endif
 	{
 		xsdbg("Unkown access method\n");
 	}
@@ -347,12 +387,20 @@ setupfail:
 /**
  * Release dlopen'd library.
  */
-void xSfw_dlclose()
+void xSfw_dlclose(void)
 {
 	if (dlhandle != NULL) {
 		_xSfw_dlclose(dlhandle);
 		dlhandle = NULL;
-		xSfw_write_data_submit = NULL;
-		xSfw_transfer_data_done = NULL;
 	}
+	libtype = XS_LIBNONE;
+	xSfw_new = NULL;
+	xSfw_free = NULL;
+	xSfw_write_data = NULL;
+	xSfw_write_data_submit = NULL;
+	xSfw_transfer_data_done = NULL;
+	xSfw_read_data = NULL;
+	xSfw_usb_open_desc = NULL;
+	xSfw_usb_close = NULL;
+	xSfw_get_error_string = NULL;
 }

@@ -170,7 +170,8 @@ void exsid_close(void)
     cur_clk = -1;
     overridden_cycles_per_sec = 0L;
     if (clock_overridden && (orig_cycles_per_sec > 0L) && (orig_cycles_per_rfsh > 0L)) {
-        vsync_set_machine_parameter((double)orig_cycles_per_sec / (double)orig_cycles_per_rfsh, orig_cycles_per_sec);
+        vsync_set_machine_parameter((double)orig_cycles_per_sec 
+            / (double)orig_cycles_per_rfsh, orig_cycles_per_sec);
         sound_set_machine_parameter(orig_cycles_per_sec, orig_cycles_per_rfsh);
         clock_overridden = false;
     }
