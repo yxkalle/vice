@@ -39,6 +39,7 @@
 #include "fastsid.h"
 #include "hardsid.h"
 #include "usbsid.h"
+#include "exsid.h"
 #include "joyport.h"
 #include "lib.h"
 #include "machine.h"
@@ -629,9 +630,14 @@ int sid_sound_machine_init_vbr(sound_t *psid, int speed, int cycles_per_sec, int
 
 int sid_sound_machine_init(sound_t *psid, int speed, int cycles_per_sec)
 {
-    #ifdef HAVE_USBSID
+#ifdef HAVE_USBSID
     usbsid_open();
-    #endif
+#endif
+#ifdef HAVE_EXSID
+    if (sid_engine_type == SID_ENGINE_EXSID) {
+        exsid_open();
+    }
+#endif
     return sid_engine.init(psid, speed, cycles_per_sec, 1000);
 }
 
@@ -679,6 +685,9 @@ void sid_sound_machine_close(sound_t *psid)
 #ifdef HAVE_USBSID
     usbsid_close();
 #endif
+#ifdef HAVE_EXSID
+    exsid_close();
+#endif
 }
 
 uint8_t sid_sound_machine_read(sound_t *psid, uint16_t addr)
@@ -694,15 +703,21 @@ void sid_sound_machine_store(sound_t *psid, uint16_t addr, uint8_t byte)
 void sid_sound_machine_reset(sound_t *psid, CLOCK cpu_clk)
 {
     sid_engine.reset(psid, cpu_clk);
-    #ifdef HAVE_USBSID
+#ifdef HAVE_USBSID
     usbsid_reset(true); /* This is called when the STOP button is pressed */
-    #endif
+#endif
+#ifdef HAVE_EXSID
+    exsid_reset();
+#endif
 }
 
 #ifdef SOUND_SYSTEM_FLOAT
 /* FIXME: the sound placement feature is not made yet, so placement is hard coded */
 int sid_sound_machine_calculate_samples(sound_t **psid, float *pbuf, int nr, int scc, CLOCK *delta_t)
 {
+#ifdef HAVE_EXSID
+    exsid_flush();
+#endif
     return sid_engine.calculate_samples(psid[scc], pbuf, nr, delta_t);
 }
 #else
@@ -718,6 +733,10 @@ int sid_sound_machine_calculate_samples(sound_t **psid, int16_t *pbuf, int nr, i
     int16_t *tmp_buf7;
     int tmp_nr = 0;
     CLOCK tmp_delta_t = *delta_t;
+
+#ifdef HAVE_EXSID
+    exsid_flush();
+#endif
 
     if (soc == SOUND_OUTPUT_MONO && scc == SOUND_1_DEVICE) {
         return sid_engine.calculate_samples(psid[0], pbuf, nr, SOUND_OUTPUT_MONO, delta_t);
@@ -1031,6 +1050,10 @@ int sid_sound_machine_cycle_based(void)
         case SID_ENGINE_USBSID:
             return 0;
 #endif
+#ifdef HAVE_EXSID
+        case SID_ENGINE_EXSID:
+            return 0;
+#endif
     }
 
     return 0;
@@ -1088,6 +1111,13 @@ static void set_sound_func(void)
             sid_read_func = usbsid_read;
             sid_store_func = usbsid_store;
             sid_dump_func = NULL; /* TODO: usbsid dump */
+        }
+#endif
+#ifdef HAVE_EXSID
+        if (sid_engine_type == SID_ENGINE_EXSID) {
+            sid_read_func = exsid_read;
+            sid_store_func = exsid_store;
+            sid_dump_func = NULL;
         }
 #endif
     } else {
@@ -1156,6 +1186,18 @@ int sid_engine_set(int engine)
         usbsid_close();
     }
 #endif
+#ifdef HAVE_EXSID
+    if (engine == SID_ENGINE_EXSID
+        && sid_engine_type != SID_ENGINE_EXSID) {
+        if (!exsid_open()) {
+            return -1;
+        }
+    }
+    if (engine != SID_ENGINE_EXSID
+        && sid_engine_type == SID_ENGINE_EXSID) {
+        exsid_close();
+    }
+#endif
     sid_engine_type = engine;
 
     set_sound_func();
@@ -1195,6 +1237,9 @@ void sid_set_machine_parameter(long clock_rate)
 #ifdef HAVE_USBSID
     usbsid_set_machine_parameter(clock_rate);
 #endif
+#ifdef HAVE_EXSID
+    exsid_set_machine_parameter(clock_rate);
+#endif
 }
 
 
@@ -1222,10 +1267,12 @@ int sid_engine_get_max_sids(int engine)
         case SID_ENGINE_PARSID:
             return SID_ENGINE_PARSID_NUM_SIDS;
 #endif
+        case SID_ENGINE_EXSID:
+            return SID_ENGINE_EXSID_NUM_SIDS;
         case SID_ENGINE_USBSID:
             return SID_ENGINE_USBSID_NUM_SIDS;
         default:
-            /* unknow engine */
+            /* unknown engine */
             return -1;
     }
 }

@@ -187,6 +187,7 @@ noinst_HEADERS = \
 	dma.h \
 	dynlib.h \
 	export.h \
+    exsid.h \
 	fileio.h \
 	findpath.h \
 	fixpoint.h \
@@ -573,6 +574,9 @@ endif
 if HAVE_USBSID
 usbsiddrv_lib = $(top_builddir)/src/lib/libusbsiddrv/libusbsiddrv.a
 endif
+if HAVE_EXSID
+exsid_lib = $(top_builddir)/src/lib/libexsid/libexsid.a
+endif
 hwsiddrv_lib = $(top_builddir)/src/arch/shared/hwsiddrv/libhwsiddrv.a
 hvsc_lib = $(top_builddir)/src/hvsc/libhvsc.a
 iecbus_lib = $(top_builddir)/src/iecbus/libiecbus.a
@@ -638,6 +642,10 @@ if HAVE_USBSID
 driver_libs += $(usbsiddrv_lib)
 endif
 
+if HAVE_EXSID
+driver_libs += $(exsid_lib)
+endif
+
 if SUPPORT_X64
 x64_bin = x64
 else
@@ -679,6 +687,10 @@ vsid_libs =  \
 
 if HAVE_USBSID
 vsid_libs += $(usbsiddrv_lib)
+endif
+
+if HAVE_EXSID
+vsid_libs += $(exsid_lib)
 endif
 
 vsid_SOURCES = $(base_sources) $(midi_sources)
@@ -1519,6 +1531,11 @@ if HAVE_USBSID
 $(usbsiddrv_lib):
 	@echo "making all in lib/libusbsiddrv"
 	@(cd lib/libusbsiddrv && $(MAKE))
+endif
+if HAVE_EXSID
+$(exsid_lib):
+	@echo "making all in lib/libexsid"
+	@(cd lib/libexsid && $(MAKE))
 endif
 $(hwsiddrv_lib):
 	@echo "making all in arch/shared/hwsiddrv"

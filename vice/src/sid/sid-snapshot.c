@@ -33,18 +33,19 @@
 #include <string.h>
 
 #include "catweaselmkiii.h"
+#include "exsid.h"
 #include "fastsid.h"
 #include "hardsid.h"
-#include "usbsid.h"
 #include "log.h"
 #include "parsid.h"
 #include "resources.h"
 #include "screenshot.h"
 #include "sid-snapshot.h"
 #include "sid.h"
-#include "sound.h"
 #include "snapshot.h"
+#include "sound.h"
 #include "types.h"
+#include "usbsid.h"
 
 /* Take care of possible failures to set the sid engine and fall back to fastsid */
 static void set_sid_engine_with_fallback(int engine)
@@ -902,7 +903,7 @@ static int sid_snapshot_write_us_module(snapshot_module_t *m, int sidnr)
     usbsid_state_read(sidnr, &sid_state);
 
     if (0
-        || SMW_BA(m, sid_state.regs, (0x20 * 4)) < 0
+        || SMW_BA(m, sid_state.regs, (0x20 * US_MAXSID)) < 0
         || SMW_QW(m, sid_state.usid_main_clk) < 0
         || SMW_QW(m, sid_state.usid_alarm_clk) < 0
         || SMW_B(m, sid_state.lastaccess_chipno) < 0) {
@@ -916,7 +917,7 @@ static int sid_snapshot_read_us_module(snapshot_module_t *m, int sidnr)
     sid_us_snapshot_state_t sid_state;
 
     if (0
-        || SMW_BA(m, sid_state.regs, (0x20 * 4)) < 0
+        || SMW_BA(m, sid_state.regs, (0x20 * US_MAXSID)) < 0
         || SMW_QW(m, sid_state.usid_main_clk) < 0
         || SMW_QW(m, sid_state.usid_alarm_clk) < 0
         || SMW_B(m, sid_state.lastaccess_chipno) < 0) {
@@ -929,6 +930,27 @@ static int sid_snapshot_read_us_module(snapshot_module_t *m, int sidnr)
 }
 #endif
 
+#ifdef HAVE_EXSID
+static int sid_snapshot_write_exsid_module(snapshot_module_t *m, int sidnr)
+{
+    sid_exsid_snapshot_state_t sid_state;
+    exsid_state_read(sidnr, &sid_state);
+    if (SMW_BA(m, sid_state.regs, (0x20 * XS_MAXSID)) < 0) {
+        return -1;
+    }
+    return 0;
+}
+
+static int sid_snapshot_read_exsid_module(snapshot_module_t *m, int sidnr)
+{
+    sid_exsid_snapshot_state_t sid_state;
+    if (SMR_BA(m, sid_state.regs, (0x20 * XS_MAXSID)) < 0) {
+        return -1;
+    }
+    exsid_state_write(sidnr, &sid_state);
+    return 0;
+}
+#endif
 
 /* ---------------------------------------------------------------------*/
 
@@ -1012,6 +1034,13 @@ static int sid_snapshot_write_module_extended(snapshot_t *s, int sidnr)
 #ifdef HAVE_USBSID
         case SID_ENGINE_USBSID:
             if (sid_snapshot_write_us_module(m, sidnr) < 0) {
+                goto fail;
+            }
+            break;
+#endif
+#ifdef HAVE_EXSID
+        case SID_ENGINE_EXSID:
+            if (sid_snapshot_write_exsid_module(m, sidnr) < 0) {
                 goto fail;
             }
             break;
@@ -1129,6 +1158,13 @@ static int sid_snapshot_read_module_extended(snapshot_t *s, int sidnr)
 #ifdef HAVE_USBSID
         case SID_ENGINE_USBSID:
             if (sid_snapshot_read_us_module(m, sidnr) < 0) {
+                goto fail;
+            }
+            break;
+#endif
+#ifdef HAVE_EXSID
+        case SID_ENGINE_EXSID:
+            if (sid_snapshot_read_exsid_module(m, sidnr) < 0) {
                 goto fail;
             }
             break;

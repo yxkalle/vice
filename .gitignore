@@ -1,0 +1,12 @@
+vice/aclocal.m4
+/vice/autom4te.cache
+*.in
+vice/compile
+vice/configure
+vice/configure
+vice/depcomp
+vice/missing
+vice/src/config.h
+vice/ylwrap
+vice/configure~
+*.*~

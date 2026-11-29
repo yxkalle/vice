@@ -4,6 +4,10 @@ if HAVE_USBSID
 SUBDIRS += libusbsiddrv
 endif
 
+if HAVE_EXSID
+SUBDIRS += libexsid
+endif
+
 AM_CFLAGS = @VICE_CFLAGS@
 
 AM_CXXFLAGS = @VICE_CXXFLAGS@
@@ -25,4 +29,10 @@ libzmbv:
 if HAVE_USBSID
 libusbsiddrv:
 	(cd libusbsiddrv; $(MAKE))
+endif
+
+.PHONY: libexsid
+if HAVE_EXSID
+libexsid:
+	(cd libexsid; $(MAKE))
 endif

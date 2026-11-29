@@ -59,6 +59,10 @@
 #include "usbsid.h"
 #endif
 
+#ifdef HAVE_EXSID
+#include "exsid.h"
+#endif
+
 static char *sid2_address_range = NULL;
 static char *sid3_address_range = NULL;
 static char *sid4_address_range = NULL;
@@ -128,6 +132,11 @@ static const struct engine_s engine_match[] = {
     { "usbsid", SID_USBSID },
     { "usbs", SID_USBSID },
     { "us", SID_USBSID },
+#endif
+#ifdef HAVE_EXSID
+    { "1536", SID_EXSID },
+    { "exsid", SID_EXSID },
+    { "ex", SID_EXSID },
 #endif
     { NULL, -1 }
 };
@@ -458,6 +467,14 @@ static char *build_sid_cmdline_option(int sid_type)
     }
 #endif
 
+#ifdef HAVE_EXSID
+    if (exsid_available()) {
+        new = util_concat(old, ", 1536: exSID", NULL);
+        lib_free(old);
+        old = new;
+    }
+#endif
+
     /* add ending bracket */
     new = util_concat(old, ")", NULL);
     lib_free(old);
@@ -531,6 +548,14 @@ static char *build_sid_engine_cmdline_option(int sid_type)
     /* add usbsid options if available */
     if (usbsid_available()) {
         new = util_concat(old, ", 7: USBSID-Pico", NULL);
+        lib_free(old);
+        old = new;
+    }
+#endif
+
+#ifdef HAVE_EXSID
+    if (exsid_available()) {
+        new = util_concat(old, ", 6: exSID", NULL);
         lib_free(old);
         old = new;
     }

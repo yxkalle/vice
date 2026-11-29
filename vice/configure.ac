@@ -97,6 +97,7 @@ VICE_ARG_WITH_LIST(static-lame,             [  --with-static-lame      staticall
 VICE_ARG_WITH_LIST(portaudio,               [  --with-portaudio        use PortAudio for sound input])
 VICE_ARG_ENABLE_LIST(catweasel,             [  --enable-catweasel      enables CatWeasel (PCI/Zorro/Clockport SID card) support])
 VICE_ARG_ENABLE_LIST(hardsid,               [  --disable-hardsid       disables HardSID support])
+VICE_ARG_ENABLE_LIST(exsid,                 [  --disable-exsid         disables exSID support])
 VICE_ARG_ENABLE_LIST(midi,                  [  --enable-midi           enable MIDI support])
 VICE_ARG_ENABLE_LIST(new8580filter,         [  --disable-new8580filter disable new 8580 filters])
 VICE_ARG_ENABLE_LIST(parsid,                [  --enable-parsid         enables ParSID support])
@@ -447,6 +448,7 @@ HAVE_FONTCONFIG_SUPPORT="no "
 HAVE_GIF_SUPPORT="no "
 HAVE_USBSID_SUPPORT="no "
 HAVE_HARDSID_SUPPORT="no "
+HAVE_EXSID_SUPPORT="no "
 HAVE_HWSCALE_SUPPORT="no "
 HAVE_IOSID_SUPPORT="no "
 HAVE_IPV6_SUPPORT="no "
@@ -2993,6 +2995,59 @@ if test x"$is_unix" = "xyes"; then
 
 fi
 
+dnl exSID support (bundled src/lib/libexsid)
+AM_CONDITIONAL([HAVE_EXSID], [false])
+AC_MSG_CHECKING([for exSID support])
+if test x"$enable_exsid" != "xno"; then
+  AC_MSG_RESULT([checking dependencies])
+  have_ftd2xx=no
+  have_ftdi=no
+
+  AC_CHECK_HEADERS([ftd2xx.h], [
+    have_ftd2xx=yes
+    AC_DEFINE([HAVE_FTD2XX], [1], [Define to 1 if you have ftd2xx.h])
+  ])
+
+  PKG_CHECK_EXISTS([libftdi1 >= 1.0], [
+    have_ftdi=yes
+    AC_DEFINE([HAVE_FTDI], [1], [Define to 1 if you have ftdi.h])
+    FTDI_CFLAGS=`$PKG_CONFIG --cflags libftdi1`
+    VICE_CPPFLAGS="$VICE_CPPFLAGS $FTDI_CFLAGS"
+    VICE_CFLAGS="$VICE_CFLAGS $FTDI_CFLAGS"
+  ])
+
+  if test x"$have_ftd2xx" = "xyes" -o x"$have_ftdi" = "xyes"; then
+    AC_DEFINE([HAVE_EXSID], [1], [Support for exSID.])
+    HAVE_EXSID_SUPPORT="yes"
+    AM_CONDITIONAL([HAVE_EXSID], [true])
+
+    AC_CHECK_HEADERS([pthread.h], [
+      AC_DEFINE([EXSID_THREADED], [1], [Define for threaded exSID driver])
+      AC_SEARCH_LIBS([pthread_create], [pthread])
+    ])
+
+    AS_CASE([$host_os],
+      [mingw*|cygwin*], [exsid_shlibext=".dll"],
+      [darwin*], [exsid_shlibext=".dylib"],
+      [AC_SEARCH_LIBS([dlopen], [dl dld])
+       exsid_shlibext=".so"]
+    )
+    AC_DEFINE_UNQUOTED([SHLIBEXT], ["${exsid_shlibext}"], [Shared library extension])
+
+    AC_CACHE_CHECK([for __builtin_expect], [exsid_cv_builtin_expect], [
+      AC_COMPILE_IFELSE([AC_LANG_SOURCE([int main(void) { return __builtin_expect(0, 0); }])],
+        [exsid_cv_builtin_expect=yes], [exsid_cv_builtin_expect=no])
+    ])
+    AS_IF([test "$exsid_cv_builtin_expect" = yes], [
+      AC_DEFINE([HAVE_BUILTIN_EXPECT], [1], [Define to 1 if you have builtin_expect.])
+    ])
+  elif test x"$enable_exsid" = "xyes"; then
+    AC_MSG_ERROR([exSID requested, but neither ftd2xx.h nor libftdi1 was found])
+  fi
+else
+  AC_MSG_RESULT([no (disabled)])
+fi
+
 AC_TYPE_SIGNAL
 AC_FUNC_VFORK
 AC_CHECK_TYPES(u_short)
@@ -3539,6 +3594,7 @@ AC_OUTPUT([Makefile
            src/lib/p64/Makefile
            src/lib/linenoise-ng/Makefile
            src/lib/libusbsiddrv/Makefile
+           src/lib/libexsid/Makefile
            src/lib/libzmbv/Makefile
            src/lib/md5/Makefile
            src/monitor/Makefile
@@ -3698,6 +3754,7 @@ fi
 if test x"$real_arch" = "xUnix" -o x"$real_arch" = "xOSX" -o x"$real_arch" = "xWin32"; then
     echo "MIDI support                 : $HAVE_MIDI_SUPPORT (--enable/disable-midi)"
     echo "USBSID-Pico support          : $HAVE_USBSID_SUPPORT"
+    echo "exSID support                : $HAVE_EXSID_SUPPORT (--enable/disable-exsid)"
 fi
 
 if test x"$real_arch" != "xOSX" -a x"$real_arch" != "xBeOS"; then

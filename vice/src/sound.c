@@ -43,6 +43,7 @@
 #include "archdep.h"
 #include "cmdline.h"
 #include "debug.h"
+#include "exsid.h"
 #include "fixpoint.h"
 #include "lib.h"
 #include "log.h"
@@ -1133,6 +1134,12 @@ int sound_open(void)
     if (playname && playname[0] == '\0') {
         playname = NULL;
     }
+    
+#ifdef HAVE_EXSID
+    if (exsid_enabled()) {
+        playname = "dummy";
+    }
+#endif
 
     playparam = device_arg;
     if (playparam && playparam[0] == '\0') {

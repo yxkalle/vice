@@ -41,6 +41,9 @@
 #ifdef HAVE_USBSID
 #include "usbsid.h"
 #endif
+#ifdef HAVE_EXSID
+#include "exsid.h"
+#endif
 #include "resources.h"
 #include "sid-resources.h"
 #include "sid.h"
@@ -126,6 +129,9 @@ static int set_sid_engine(int set_engine, void *param)
 #endif
 #ifdef HAVE_USBSID
         case SID_ENGINE_USBSID:
+#endif
+#ifdef HAVE_EXSID
+        case SID_ENGINE_EXSID:
 #endif
             break;
         default:
@@ -243,6 +249,11 @@ static int set_sid_model(int val, void *param)
             return -1;
     }
 
+#ifdef HAVE_EXSID
+    for (int sid_nr = 0; sid_nr < XS_MAXSID; sid_nr++) {
+        exsid_set_chip_model(sid_nr, sid_model);
+    }
+#endif
 #ifdef SID_ENGINE_MODEL_DEBUG
     log_debug(LOG_DEFAULT, "SID model set to %d", sid_model);
 #endif
@@ -639,6 +650,13 @@ static sid_engine_model_t sid_engine_models_usbsid[] = {
 };
 #endif
 
+#ifdef HAVE_EXSID
+static sid_engine_model_t sid_engine_models_exsid[] = {
+    { "exSID", SID_EXSID },
+    { NULL, -1 }
+};
+#endif
+
 static void add_sid_engine_models(sid_engine_model_t *sid_engine_models)
 {
     int i = 0;
@@ -693,6 +711,12 @@ sid_engine_model_t **sid_get_engine_model_list(void)
     }
 #endif
 
+#ifdef HAVE_EXSID
+    if (exsid_available()) {
+        add_sid_engine_models(sid_engine_models_exsid);
+    }
+#endif
+
     sid_engine_model_list[num_sid_engine_models] = NULL;
 
     return sid_engine_model_list;
@@ -706,6 +730,7 @@ static int sid_check_engine_model(int engine, int model)
         case SID_ENGINE_HARDSID:
         case SID_ENGINE_PARSID:
         case SID_ENGINE_USBSID:
+        case SID_ENGINE_EXSID:
             return 0;
         default:
             break;
