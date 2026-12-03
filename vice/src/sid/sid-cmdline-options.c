@@ -134,7 +134,7 @@ static const struct engine_s engine_match[] = {
     { "us", SID_USBSID },
 #endif
 #ifdef HAVE_EXSID
-    { "1536", SID_EXSID },
+    { "2048", SID_EXSID },
     { "exsid", SID_EXSID },
     { "ex", SID_EXSID },
 #endif
@@ -469,7 +469,7 @@ static char *build_sid_cmdline_option(int sid_type)
 
 #ifdef HAVE_EXSID
     if (exsid_available()) {
-        new = util_concat(old, ", 1536: exSID", NULL);
+        new = util_concat(old, ", 2048: exSID", NULL);
         lib_free(old);
         old = new;
     }
@@ -555,7 +555,7 @@ static char *build_sid_engine_cmdline_option(int sid_type)
 
 #ifdef HAVE_EXSID
     if (exsid_available()) {
-        new = util_concat(old, ", 6: exSID", NULL);
+        new = util_concat(old, ", 8: exSID", NULL);
         lib_free(old);
         old = new;
     }

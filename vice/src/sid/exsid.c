@@ -21,8 +21,8 @@ static bool atexit_registered = false;
 static bool clock_overridden = false;
 static bool is_open = false;
 static bool skip_delays = false;
-static bool chip_is_8580[XS_MAXSID] = { false, true };
-static uint8_t sid_buf[0x20 * XS_MAXSID];
+static bool chip_is_8580[SID_ENGINE_EXSID_NUM_SIDS] = { false, true };
+static uint8_t sid_buf[0x20 * SID_ENGINE_EXSID_NUM_SIDS];
 static int chip_count = -1;
 static int cur_chip = -1;
 static int cur_clk = -1;
@@ -58,7 +58,7 @@ static int get_chip_count(void)
                 break;
             default:
                 exSID_chipselect(exsid, XS_CS_BOTH);
-                chip_count = XS_MAXSID;
+                chip_count = SID_ENGINE_EXSID_NUM_SIDS;
                 break;
         }
     }
@@ -198,7 +198,7 @@ void exsid_reset(void)
 
 int exsid_read(uint16_t addr, int chipno)
 {
-    if (!is_open || !exsid || (chipno >= XS_MAXSID)) {
+    if (!is_open || !exsid || (chipno >= SID_ENGINE_EXSID_NUM_SIDS)) {
         return 0;
     }
     addr &= 0x1f;
@@ -219,7 +219,7 @@ void exsid_store(uint16_t addr, uint8_t val, int chipno)
 {
     addr &= 0x1f;
     if (!is_open || !exsid) {
-        if (chipno < XS_MAXSID) {
+        if (chipno < SID_ENGINE_EXSID_NUM_SIDS) {
             sid_buf[addr + (chipno * 0x20)] = val;
         }
         return;

@@ -935,7 +935,7 @@ static int sid_snapshot_write_exsid_module(snapshot_module_t *m, int sidnr)
 {
     sid_exsid_snapshot_state_t sid_state;
     exsid_state_read(sidnr, &sid_state);
-    if (SMW_BA(m, sid_state.regs, (0x20 * XS_MAXSID)) < 0) {
+    if (SMW_BA(m, sid_state.regs, (0x20 * SID_ENGINE_EXSID_NUM_SIDS)) < 0) {
         return -1;
     }
     return 0;
@@ -944,7 +944,7 @@ static int sid_snapshot_write_exsid_module(snapshot_module_t *m, int sidnr)
 static int sid_snapshot_read_exsid_module(snapshot_module_t *m, int sidnr)
 {
     sid_exsid_snapshot_state_t sid_state;
-    if (SMR_BA(m, sid_state.regs, (0x20 * XS_MAXSID)) < 0) {
+    if (SMR_BA(m, sid_state.regs, (0x20 * SID_ENGINE_EXSID_NUM_SIDS)) < 0) {
         return -1;
     }
     exsid_state_write(sidnr, &sid_state);

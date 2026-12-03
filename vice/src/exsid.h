@@ -5,7 +5,6 @@
 #include "sid/sid-snapshot.h"
 #include "types.h"
 
-#define XS_MAXSID 2
 #define XS_START_DELAY 40000
 
 bool exsid_open(void);

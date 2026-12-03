@@ -28,6 +28,7 @@
 #ifndef VICE_SID_SNAPSHOT_H
 #define VICE_SID_SNAPSHOT_H
 
+#include "sid.h"
 #include "types.h"
 
 struct snapshot_s;
@@ -125,14 +126,14 @@ typedef struct sid_parsid_snapshot_state_s {
 } sid_parsid_snapshot_state_t;
 
 typedef struct sid_us_snapshot_state_s {
-    uint8_t regs[0x20 * 4];
+    uint8_t regs[0x20 * SID_ENGINE_USBSID_NUM_SIDS];
     CLOCK usid_main_clk;
     CLOCK usid_alarm_clk;
     uint8_t lastaccess_chipno;
 } sid_us_snapshot_state_t;
 
 typedef struct sid_exsid_snapshot_state_s {
-    uint8_t regs[0x20 * 2];
+    uint8_t regs[0x20 * SID_ENGINE_EXSID_NUM_SIDS];
 } sid_exsid_snapshot_state_t;
 
 int sid_snapshot_write_module(struct snapshot_s *s);

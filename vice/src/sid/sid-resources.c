@@ -250,7 +250,7 @@ static int set_sid_model(int val, void *param)
     }
 
 #ifdef HAVE_EXSID
-    for (int sid_nr = 0; sid_nr < XS_MAXSID; sid_nr++) {
+    for (int sid_nr = 0; sid_nr < SID_ENGINE_EXSID_NUM_SIDS; sid_nr++) {
         exsid_set_chip_model(sid_nr, sid_model);
     }
 #endif
