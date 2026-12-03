@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "c64/c64.h"
 #include "lib/libexsid/exSID.h"
 #include "exsid.h"
 #include "maincpu.h"
@@ -101,7 +102,6 @@ static void apply_models(void)
     }
 }
 
-
 static inline void check_warp_enter(void)
 {
     if (vsync_get_warp_mode() && !skip_delays) {
@@ -170,7 +170,7 @@ void exsid_close(void)
     cur_clk = -1;
     overridden_cycles_per_sec = 0L;
     if (clock_overridden && (orig_cycles_per_sec > 0L) && (orig_cycles_per_rfsh > 0L)) {
-        vsync_set_machine_parameter((double)orig_cycles_per_sec 
+        vsync_set_machine_parameter((double)orig_cycles_per_sec
             / (double)orig_cycles_per_rfsh, orig_cycles_per_sec);
         sound_set_machine_parameter(orig_cycles_per_sec, orig_cycles_per_rfsh);
         clock_overridden = false;
@@ -198,7 +198,7 @@ void exsid_reset(void)
 
 int exsid_read(uint16_t addr, int chipno)
 {
-    if (!is_open || !exsid || (chipno >= XS_MAXSID) || !exsid_enabled()) {
+    if (!is_open || !exsid || (chipno >= XS_MAXSID)) {
         return 0;
     }
     addr &= 0x1f;
@@ -225,7 +225,7 @@ void exsid_store(uint16_t addr, uint8_t val, int chipno)
         return;
     }
     check_warp_enter();
-    if (!((addr <= 0x18) && select_chip(chipno) 
+    if (!((addr <= 0x18) && select_chip(chipno)
         && (exSID_clkdwrite(exsid, get_cycles(), (uint_least8_t)addr, val) == 0))) {
         exSID_delay(exsid, get_cycles());
     }
@@ -248,7 +248,7 @@ void exsid_set_machine_parameter(long cycles_per_sec)
         return;
     }
 
-    if ((cycles_per_sec > 0L) && !(clock_overridden 
+    if ((cycles_per_sec > 0L) && !(clock_overridden
         && (cycles_per_sec == overridden_cycles_per_sec))) {
         orig_cycles_per_sec = cycles_per_sec;
         orig_cycles_per_rfsh = 0L;
@@ -257,7 +257,7 @@ void exsid_set_machine_parameter(long cycles_per_sec)
     if (!exsid || orig_cycles_per_sec <= 0L) {
         return;
     }
-    
+
     if (orig_cycles_per_rfsh <= 0L) {
         const double rfsh = vsync_get_refresh_frequency();
         if (rfsh <= .0) {
@@ -266,18 +266,19 @@ void exsid_set_machine_parameter(long cycles_per_sec)
         orig_cycles_per_rfsh = (long)((double)orig_cycles_per_sec / rfsh + .5);
     }
 
-    int target_clk;
-    double hw_rate;
+    int target_clk, hw_rate;
     if (exSID_hwmodel(exsid) == XS_MD_PLUS) {
-        if (orig_cycles_per_sec < 995000L) {
+        // The exSID+ allows for three different clocks; 1MHz, "PAL" and "NTSC".
+        // Pick the one that is closest, given the in parameter.
+        if (orig_cycles_per_sec < (1000000L + C64_PAL_CYCLES_PER_SEC) / 2L) {
             target_clk = XS_CL_PAL;
-            hw_rate = 17734475.0 / 18.0;
-        } else if (orig_cycles_per_sec < 1010000L) {
+            hw_rate = C64_PAL_CYCLES_PER_SEC;
+        } else if (orig_cycles_per_sec < (1000000L + C64_NTSC_CYCLES_PER_SEC) / 2L) {
             target_clk = XS_CL_1MHZ;
-            hw_rate = 1000000.0;
+            hw_rate = 1000000;
         } else {
             target_clk = XS_CL_NTSC;
-            hw_rate = 14318180.0 / 14.0;
+            hw_rate = C64_NTSC_CYCLES_PER_SEC;
         }
 
         if (target_clk != cur_clk) {
@@ -285,11 +286,13 @@ void exsid_set_machine_parameter(long cycles_per_sec)
             cur_clk = target_clk;
         }
     } else {
-        hw_rate = 1000000.0;
+        // The standard exSID is locked to locked 1MHz. Run the emulator
+        // at this speed to get "perfect" SID playback.
+        hw_rate = 1000000;
     }
 
-    overridden_cycles_per_sec = (long)(hw_rate + .5);
-    vsync_set_machine_parameter(hw_rate / (double)orig_cycles_per_rfsh, overridden_cycles_per_sec);
+    overridden_cycles_per_sec = (long)hw_rate;
+    vsync_set_machine_parameter((double)hw_rate / (double)orig_cycles_per_rfsh, overridden_cycles_per_sec);
     sound_set_machine_parameter(overridden_cycles_per_sec, orig_cycles_per_rfsh);
     clock_overridden = true;
 }
@@ -313,27 +316,15 @@ void exsid_state_write(int chipno, struct sid_exsid_snapshot_state_s *sid_state)
     }
 }
 
-void exsid_restore_registers(void)
+bool exsid_enabled(void)
 {
-    if (!is_open || !exsid) {
-        return;
-    }
-    for (int chipno = 0; chipno < get_chip_count(); chipno++) {
-        for (uint16_t addr = 0; addr <= 0x18; addr++) {
-            exsid_store(addr, sid_buf[(chipno * 0x20) + addr], chipno);
-        }
-    }
+    int engine = -1;
+    return (resources_get_int("SidEngine", &engine) == 0) && (engine == SID_ENGINE_EXSID);
 }
 
 bool exsid_available(void)
 {
     return (is_open && exsid) || (exSID_available() == 0);
-}
-
-bool exsid_enabled(void)
-{
-    int engine = -1;
-    return (resources_get_int("SidEngine", &engine) == 0) && (engine == SID_ENGINE_EXSID);
 }
 
 #endif

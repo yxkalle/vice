@@ -18,7 +18,6 @@ void exsid_set_chip_model(int chipno, int model);
 void exsid_set_machine_parameter(long clock_rate);
 void exsid_state_read(int chipno, struct sid_exsid_snapshot_state_s *sid_state);
 void exsid_state_write(int chipno, struct sid_exsid_snapshot_state_s *sid_state);
-void exsid_restore_registers(void);
 bool exsid_enabled(void);
 bool exsid_available(void);
 

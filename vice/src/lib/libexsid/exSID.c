@@ -782,6 +782,7 @@ int exSID_chipselect(void * const exsid, int chip)
 	if (!xs)
 		return -1;
 
+    // "exSIDBlaster", this one only got one chip, CS1
 	if (xs->hwvers >> 8 == 'S')
 		return -1;
 
